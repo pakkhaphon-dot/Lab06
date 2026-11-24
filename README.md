@@ -153,7 +153,13 @@ requirements.txt      Flask>=3.0
 ## 8. สถานะ submission
 
 - ✅ Flask app, ngspice DC/AC/Transient, Lab 3 regression, browser acceptance B1–B8 และ screenshot เสร็จแล้ว
-- ⚠️ **Git commit / GitHub push: ยังไม่ได้ทำ** — เครื่องนี้ไม่มี `git` executable และยังไม่มี repository URL จากผู้ใช้
-  เมื่อพร้อม: ตั้ง remote แล้ว `git add . && git commit -m "Lab 04: ngspice CE amplifier simulator"` และ push
+- ✅ **Local commit สำเร็จ**: `ee8f97a91240d50381b76b83013f24dc682fa423`
+  (`Lab 04: integrate ngspice CE simulator with DC/AC/transient and browser validation`)
+- ⚠️ **GitHub push: ยังไม่ได้ทำ** — ยังไม่มี repository URL จากผู้ใช้ เมื่อพร้อม:
+
+  ```powershell
+  git remote add origin <YOUR_GITHUB_REPO_URL>
+  git push -u origin master
+  ```
 - ⚠️ **Impeccable skill: ไม่พร้อมใน session นี้** — ใช้ manual critique → polish → audit แทน
   พร้อมภาพก่อน/หลังใน `docs/captures/` และบันทึกใน `docs/validation.md`

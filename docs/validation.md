@@ -89,8 +89,9 @@ Impeccable skill **ไม่ได้อยู่ในรายการ skill 
 - v1 ใช้วงจรอ้างอิงเดียว ไม่มี emitter bypass; ไม่ได้รัน bypass variants หรือ import starter kit
   (ผู้สอนไม่ได้แจก starter kit/model file)
 - กราฟเป็น inline SVG ที่สร้างเอง ไม่มี chart dependency เพิ่มเติม
-- **Git commit / push: NOT RUN** — เครื่องนี้ไม่มี `git` executable และไม่มี GitHub repository URL
-  ที่ผู้ใช้ระบุ จึงยังไม่มี Repo URL / Commit SHA สำหรับ Lab 4
+- **Git commit: PASS (local)** — ติดตั้ง Git 2.56.1 แล้ว commit ไฟล์ทั้งหมดในเครื่อง
+  Commit SHA: `ee8f97a91240d50381b76b83013f24dc682fa423`
+- **GitHub push: NOT RUN** — ยังไม่มี repository URL จากผู้ใช้ จึงยังไม่มี Repo URL สำหรับ Lab 4
 - Impeccable skill: **NOT RUN** (ใช้ manual UI review แทน ดังข้างบน)
 
 ### บันทึก 3–5 บรรทัด: AI ทำอะไร / นักศึกษาตรวจอะไร

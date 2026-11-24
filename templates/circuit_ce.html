@@ -1,0 +1,49 @@
+<svg class="ce-svg" viewBox="0 0 470 310" xmlns="http://www.w3.org/2000/svg"
+     role="img" aria-labelledby="ce-title ce-desc">
+  <title id="ce-title">Common-emitter amplifier with voltage-divider bias</title>
+  <desc id="ce-desc">VCC feeds R1 and RC. R1 and R2 set the base bias. RC feeds the collector through a 0 volt current sensor. RE connects the emitter to ground. The sine source couples through CIN to the base and the collector couples through COUT to RL.</desc>
+  <g fill="none" stroke="#3b6377" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M151 28H310 M151 28V64 M151 108V180 M310 28V64 M310 108V145"/>
+    <rect x="144" y="64" width="14" height="44" fill="#fff"/>
+    <rect x="303" y="64" width="14" height="44" fill="#fff"/>
+    <circle cx="278" cy="183" r="41" fill="#fff"/>
+    <path d="M151 180H260 M260 164V202 M260 172L299 145H310 M260 195L300 220H310V236"/>
+    <path d="M282 207L300 220 M292 217L296 208L302 222Z" fill="#3b6377" stroke-width="1.3"/>
+    <rect x="303" y="236" width="14" height="23" fill="#fff"/>
+    <path d="M310 259V278"/>
+    <path d="M151 180V207"/>
+    <rect x="144" y="207" width="14" height="37" fill="#fff"/>
+    <path d="M151 244V278"/>
+    <path d="M43 180H82 M93 180H151 M43 180V207 M43 237V278"/>
+    <path d="M82 165V195 M93 165V195"/>
+    <circle cx="43" cy="222" r="15" fill="#fff"/>
+    <path d="M33 223Q38 216 43 223T53 223" stroke-width="1.5"/>
+    <path d="M310 145H360 M371 145H414V190"/>
+    <path d="M360 130V160 M371 130V160"/>
+    <rect x="407" y="190" width="14" height="51" fill="#fff"/>
+    <path d="M414 241V278"/>
+    <path d="M43 278H414 M222 278V285 M211 285H233 M215 290H229" stroke-width="2"/>
+  </g>
+  <g fill="#254d67" font-family="Tahoma,Arial,sans-serif">
+    <text x="231" y="17" text-anchor="middle" font-size="17" font-weight="700">+VCC</text>
+    <text x="164" y="91" font-size="15">R1</text>
+    <text x="323" y="91" font-size="15">RC</text>
+    <text x="164" y="230" font-size="15">R2</text>
+    <text x="323" y="253" font-size="15">RE</text>
+    <text x="242" y="246" font-size="16" font-weight="700">Q1 NPN</text>
+    <text x="81" y="155" font-size="14" text-anchor="middle">Cin</text>
+    <text x="353" y="119" font-size="14" text-anchor="middle">Cout</text>
+    <text x="426" y="216" font-size="15">RL</text>
+    <text x="414" y="131" font-size="15">Vout</text>
+    <text x="8" y="245" font-size="14">Vin</text>
+    <text x="223" y="270" font-size="13">GND</text>
+  </g>
+  <g fill="#07766e"><circle cx="151" cy="180" r="4"/><circle cx="310" cy="145" r="4"/></g>
+  <g fill="#486275" font-family="Tahoma,Arial,sans-serif" font-size="12.5">
+    <text x="12" y="12">VCC {{ spice_values.s_vcc }} V</text>
+    <text x="12" y="30">R1 {{ spice_values.s_r1 }} kΩ · R2 {{ spice_values.s_r2 }} kΩ</text>
+    <text x="330" y="18">RC {{ spice_values.s_rc }} kΩ</text>
+    <text x="330" y="34">RE {{ spice_values.s_re }} kΩ · RL {{ spice_values.s_rl }} kΩ</text>
+    <text x="12" y="303">Cin/Cout = 10 µF (fixed) · Vin = {{ spice_values.s_amplitude }} mV / {{ spice_values.s_frequency }} kHz</text>
+  </g>
+</svg>

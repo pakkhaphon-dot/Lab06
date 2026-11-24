@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.playwright-mcp/
+*.log
+ce.cir
+ce.raw
+.DS_Store

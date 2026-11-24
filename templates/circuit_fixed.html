@@ -1,0 +1,34 @@
+<svg viewBox="0 0 480 320" role="img" aria-label="Fixed Bias circuit diagram · β {{ values.get('beta') }} · VBE {{ values.get('vbe') }} V" class="circuit-svg">
+  <g fill="none" stroke="#103658" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- top rail -->
+    <path d="M60 35 H300"/>
+    <!-- RC -->
+    <path d="M300 35 V43 l-7 8 l14 10 l-14 10 l14 10 l-7 8 V120"/>
+    <!-- collector wire -->
+    <path d="M300 120 V130"/>
+    <!-- transistor -->
+    <path d="M250 150 V200"/>
+    <path d="M250 165 L300 130"/>
+    <path d="M250 195 L300 235"/>
+    <path d="M286 226 L300 235 L289 241" fill="#103658" stroke="none"/>
+    <!-- RB branch -->
+    <path d="M130 35 V43 l-7 8 l14 10 l-14 10 l14 10 l-7 8 V170 H250"/>
+    <!-- emitter to ground -->
+    <path d="M300 235 V265"/>
+    <path d="M282 265 H318 M288 271 H312 M294 277 H306"/>
+  </g>
+  <g font-family="Tahoma,Arial,sans-serif" font-size="15" fill="#103658">
+    <text x="20" y="42" font-weight="bold">VCC = {{ values.get('vcc') }} V</text>
+    <text x="312" y="80">RC {{ values.get('rc') }} kΩ</text>
+    <text x="44" y="115">RB {{ values.get('rb') }} MΩ</text>
+    <text x="312" y="200">C</text>
+    <text x="258" y="185">B</text>
+    <text x="312" y="232">E</text>
+    <text x="200" y="230" font-weight="bold">NPN</text>
+  </g>
+  <g font-family="Tahoma,Arial,sans-serif" font-size="13" fill="#415e71">
+    <text x="20" y="252">β = {{ values.get('beta') }}</text>
+    <text x="20" y="270">VBE = {{ values.get('vbe') }} V</text>
+    <text x="196" y="305">Fixed Bias · Emitter ต่อกราวด์โดยตรง (Vᴇ = 0 V)</text>
+  </g>
+</svg>

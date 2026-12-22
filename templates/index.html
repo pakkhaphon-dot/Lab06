@@ -1,278 +1,188 @@
+{% set r = result if result else {} %}
 <!doctype html>
 <html lang="th">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ENG29 2121 · Lab 04 — BJT Amplifier Simulator v1</title>
-  <link rel="icon" href="data:,">
+  <title>Lab 06 — FET Bias & Q-Point Analyzer</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 <body>
-<header class="topbar"><div class="shell">
-  <div>
-    <h1>Lab 04 · BJT Amplifier Simulator v1</h1>
-    <p>Analytical DC Bias จาก Lab 3 + การจำลองจริงด้วย ngspice (.op / .ac / .tran) สำหรับวงจร CE Voltage Divider อ้างอิง</p>
-  </div>
-  {% if engine.available %}
-  <div class="engine-badge ok">● ngspice พร้อมใช้งาน · {{ engine.path }}</div>
-  {% else %}
-  <div class="engine-badge bad">● ngspice ไม่พร้อม · {{ engine.error }}</div>
-  {% endif %}
-</div></header>
-
-<main class="shell">
-  <nav class="jump" aria-label="ไปยังส่วน">
-    <a href="#analytical">Analytical DC Bias (Lab 3)</a>
-    <a href="#simulator">CE Simulator (ngspice)</a>
-  </nav>
-
-  <section class="card" id="analytical">
-    <p class="kicker">PART A · PRESERVED FROM LAB 03</p>
-    <h2>Analytical DC Bias — สมการประมาณ β / V<sub>BE</sub> คงที่</h2>
-    <p class="lead">ส่วนนี้คือโปรแกรมเดิมทุกประการ ผลที่ได้เป็น <strong>Analytical reference</strong> ไม่ใช่ผล SPICE</p>
-
-    <nav class="mode-links" aria-label="เลือกโหมดและกรอกค่า">
-      <a href="{{ mode_urls.divider }}" class="{{ 'active' if mode == 'divider' else '' }}">Voltage Divider Bias</a>
-      <a href="{{ mode_urls.fixed }}" class="{{ 'active' if mode == 'fixed' else '' }}">Fixed Bias</a>
-      <a href="{{ mode_urls.emitter }}" class="{{ 'active' if mode == 'emitter' else '' }}">Emitter Bias</a>
-    </nav>
-
-    <div class="diagram"><strong>ภาพวงจร · {{ mode }}</strong>
-      {% if mode == 'fixed' %}{% include 'circuit_fixed.html' %}
-      {% elif mode == 'emitter' %}{% include 'circuit_emitter.html' %}
-      {% else %}{% include 'circuit_divider.html' %}{% endif %}
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">ENG29 2121 · Lab 06</p>
+      <h1>FET Bias &amp; Q-Point Analyzer</h1>
+      <p class="sub">วิเคราะห์ DC bias และหาจุดทำงาน Q-point สำหรับ JFET, d-MOSFET, e-MOSFET (N-channel) — ต่อยอดจาก Lab 5</p>
     </div>
+  </header>
 
-    <form method="post" action="/" id="bias-form">
-      <label for="mode">วงจรไบอัส</label>
-      <select id="mode" name="mode">
-        <option value="divider" {% if mode == "divider" %}selected{% endif %}>Voltage Divider Bias</option>
-        <option value="fixed" {% if mode == "fixed" %}selected{% endif %}>Fixed Bias</option>
-        <option value="emitter" {% if mode == "emitter" %}selected{% endif %}>Emitter Bias</option>
-      </select>
+  <main class="wrap layout">
+    <section class="panel controls">
+      <h2>1) เลือกกรณีศึกษา (EE01–EE09)</h2>
+      <form method="post" id="mainForm">
+        <label class="field">
+          <span>Case / Device / Bias</span>
+          <select name="case" id="caseSelect" onchange="onCaseChange(this)">
+            {% for k, v in cases.items() %}
+              <option value="{{k}}" {% if k==case %}selected{% endif %}>{{k}} — {{v.label}}</option>
+            {% endfor %}
+          </select>
+        </label>
 
-      <div class="field-grid">
-        <div><label for="vcc">V<sub>CC</sub> (V)</label>
-          <input id="vcc" name="vcc" type="number" step="any" value="{{ values.get('vcc') }}"></div>
-        <div><label for="rc">R<sub>C</sub> (kΩ)</label>
-          <input id="rc" name="rc" type="number" step="any" value="{{ values.get('rc') }}"></div>
-        <div><label for="beta">β <span class="hint">ไม่มีหน่วย</span></label>
-          <input id="beta" name="beta" type="number" step="any" value="{{ values.get('beta') }}"></div>
-        <div><label for="vbe">V<sub>BE</sub> (V)</label>
-          <input id="vbe" name="vbe" type="number" step="any" value="{{ values.get('vbe') }}"></div>
-        <div data-only="fixed">
-          <label for="rb">R<sub>B</sub> (MΩ)</label>
-          <input id="rb" name="rb" type="number" step="any" value="{{ values.get('rb') }}"></div>
-        <div data-only="emitter">
-          <label for="rb_emitter">R<sub>B</sub> (MΩ)</label>
-          <input id="rb_emitter" name="rb" type="number" step="any" value="{{ values.get('rb') }}"></div>
-        <div data-only="divider">
-          <label for="r1">R<sub>1</sub> (kΩ)</label>
-          <input id="r1" name="r1" type="number" step="any" value="{{ values.get('r1') }}"></div>
-        <div data-only="divider">
-          <label for="r2">R<sub>2</sub> (kΩ)</label>
-          <input id="r2" name="r2" type="number" step="any" value="{{ values.get('r2') }}"></div>
-        <div data-only="divider emitter">
-          <label for="re">R<sub>E</sub> (kΩ)</label>
-          <input id="re" name="re" type="number" step="any" value="{{ values.get('re') }}"></div>
-      </div>
-      <button type="submit">คำนวณ</button>
-    </form>
+        <div class="case-meta">
+          <div><b>Device:</b> {{ meta.device_name }}</div>
+          <div><b>Bias:</b> {{ meta.bias_name }}</div>
+          <div><b>Case:</b> {{ case }}</div>
+        </div>
 
-    {% if error %}
-    <div class="error" role="alert" style="margin-top:16px">
-      <strong>โหมดที่เลือก:</strong> {{ mode }}<br>
-      <strong>ข้อผิดพลาด:</strong> {{ error }}
-      <p><small>ไม่มีผลคำนวณสำหรับข้อมูลรอบนี้</small></p>
-    </div>
-    {% endif %}
-
-    {% if result %}
-    <div class="result" style="margin-top:16px">
-      <strong>ผลลัพธ์ · โหมด {{ mode }} <span class="source-tag">ANALYTICAL</span></strong>
-      {% if result.vth_v is defined %}<p><small>ค่าจาก Lab 02 (สัปดาห์ที่แล้ว) ถูกเพิ่มเข้าในลิงก์และตารางนี้</small></p>{% endif %}
-      <div class="scroll"><table>
-        {% if result.vth_v is defined %}
-        <tr><th>V<sub>TH</sub> · Lab 02</th><td>{{ "%.3f"|format(result.vth_v) }} V</td></tr>
-        <tr><th>R<sub>TH</sub> · Lab 02</th><td>{{ "%.3f"|format(result.rth_kohm) }} kΩ</td></tr>
-        {% endif %}
-        <tr><th>I<sub>B</sub> · Lab 02</th><td>{{ "%.3f"|format(result.ib_ma) }} mA</td></tr>
-        <tr><th>I<sub>C</sub></th><td>{{ "%.3f"|format(result.ic_ma) }} mA</td></tr>
-        <tr><th>I<sub>E</sub> · Lab 02</th><td>{{ "%.3f"|format(result.ie_ma) }} mA</td></tr>
-        <tr><th>V<sub>B</sub></th><td>{{ "%.3f"|format(result.vb_v) }} V</td></tr>
-        <tr><th>V<sub>E</sub></th><td>{{ "%.3f"|format(result.ve_v) }} V</td></tr>
-        <tr><th>V<sub>C</sub></th><td>{{ "%.3f"|format(result.vc_v) }} V</td></tr>
-        <tr><th>V<sub>CE</sub></th><td>{{ "%.3f"|format(result.vce_v) }} V</td></tr>
-        <tr><th>Region · Lab 02</th><td>{{ result.region }}</td></tr>
-      </table></div>
-      {% if result.warning %}<div class="warn">{{ result.warning }}</div>{% endif %}
-    </div>
-    {% endif %}
-  </section>
-
-  <section class="card" id="simulator">
-    <p class="kicker">PART B · NEW IN LAB 04</p>
-    <h2>CE Amplifier Simulator — ผลจริงจาก ngspice</h2>
-    <p class="lead">วงจรอ้างอิงเดียว (Voltage Divider, ไม่มี Emitter Bypass) เลือกได้ 3 การวิเคราะห์ ทุกตัวเลข/กราฟด้านขวามาจากรันจริงของ Engine ภายนอก</p>
-    <div class="notice info"><strong>ที่มาของข้อมูล:</strong> Flask สร้าง netlist → เรียก <code>ngspice -b -o log</code> ผ่าน <code>subprocess</code> → อ่านค่าที่ ngspice พิมพ์ใน log <span class="source-tag spice">ngspice</span> ผลจาก Part A เป็น <span class="source-tag">ANALYTICAL</span> คนละแบบจำลองกัน</div>
-
-    <div class="sim-grid">
-      <div>
-        <h3>Circuit &amp; Parameters</h3>
-        <div class="diagram">{% include 'circuit_ce.html' %}</div>
-
-        <form method="post" action="/simulate" id="sim-form">
-          {% for name in ['mode','vcc','rc','beta','vbe','r1','r2','re','rb'] %}
-          <input type="hidden" name="{{ name }}" value="{{ values.get(name, '') }}">
+        <h3>พารามิเตอร์วงจร (ปรับค่าแล้วกดคำนวณ)</h3>
+        <div class="grid">
+          {% for key in fields %}
+          <label class="field">
+            <span>{{ field_meta[key][0] }}</span>
+            <input type="number" step="any" name="{{key}}" value="{{ raw.get(key, '') }}" required>
+            <small>{{ field_meta[key][1] }}</small>
+          </label>
           {% endfor %}
-
-          <div class="field-grid">
-            <div><label for="s_vcc">V<sub>CC</sub> (V)</label>
-              <input id="s_vcc" name="s_vcc" type="number" step="any" value="{{ spice_values.s_vcc }}"></div>
-            <div><label for="s_r1">R<sub>1</sub> (kΩ)</label>
-              <input id="s_r1" name="s_r1" type="number" step="any" value="{{ spice_values.s_r1 }}"></div>
-            <div><label for="s_r2">R<sub>2</sub> (kΩ)</label>
-              <input id="s_r2" name="s_r2" type="number" step="any" value="{{ spice_values.s_r2 }}"></div>
-            <div><label for="s_rc">R<sub>C</sub> (kΩ)</label>
-              <input id="s_rc" name="s_rc" type="number" step="any" value="{{ spice_values.s_rc }}"></div>
-            <div><label for="s_re">R<sub>E</sub> (kΩ)</label>
-              <input id="s_re" name="s_re" type="number" step="any" value="{{ spice_values.s_re }}"></div>
-            <div><label for="s_rl">R<sub>L</sub> (kΩ)</label>
-              <input id="s_rl" name="s_rl" type="number" step="any" value="{{ spice_values.s_rl }}"></div>
-            <div><label for="s_amplitude">Vin amplitude (mV peak)</label>
-              <input id="s_amplitude" name="s_amplitude" type="number" step="any" value="{{ spice_values.s_amplitude }}"></div>
-            <div><label for="s_frequency">Source frequency (kHz)</label>
-              <input id="s_frequency" name="s_frequency" type="number" step="any" value="{{ spice_values.s_frequency }}"></div>
-          </div>
-
-          <fieldset>
-            <legend>Analysis mode</legend>
-            <div class="analysis-options">
-              <label><input type="radio" name="analysis" value="dc" {% if spice_values.analysis == 'dc' %}checked{% endif %}> DC · .op</label>
-              <label><input type="radio" name="analysis" value="ac" {% if spice_values.analysis == 'ac' %}checked{% endif %}> AC · .ac</label>
-              <label><input type="radio" name="analysis" value="transient" {% if spice_values.analysis == 'transient' %}checked{% endif %}> Transient · .tran</label>
-            </div>
-          </fieldset>
-
-          <button type="submit" id="run-btn">Run Simulation</button>
-        </form>
-        <p class="hint">Cin = Cout = 10 µF (fixed ใน v1) · BJT model = <code>{{ spice_result.model_name if spice_result else 'CE_NPN' }}</code></p>
-      </div>
-
-      <div>
-        <div class="status-bar {% if spice_result %}success{% elif spice_error %}error{% endif %}"
-             id="sim-status" role="status" aria-live="polite">
-          {% if spice_result %}Success · {{ spice_result.engine }} · {{ spice_result.mode|upper }} · model {{ spice_result.model_name }}
-          {% elif spice_error %}Error · {{ spice_error }}
-          {% else %}Idle · เลือก Analysis Mode แล้วกด Run Simulation{% endif %}
         </div>
 
-        {% if spice_error %}
-        <div class="error" role="alert">
-          <strong>การจำลองรอบนี้ไม่สำเร็จ</strong>
-          <p>{{ spice_error }}</p>
-          <p><small>ไม่มีการนำผลจากรอบก่อนมาแสดง กรุณาแก้ข้อมูลหรือตรวจ ngspice แล้วรันใหม่</small></p>
+        <div class="actions">
+          <button type="submit" name="action" value="analyze" class="btn primary">คำนวณ Q-point</button>
+          <button type="submit" name="action" value="load_defaults" class="btn secondary">โหลดค่าตัวอย่างกรณีนี้</button>
         </div>
-        {% endif %}
+        <p class="hint">หน่วย: V, kΩ, mA, K=mA/V² (RG แสดงเป็น MΩ เพื่ออ้างอิง DC; โมเดลอุดมคติ IG≈0). ผลลัพธ์คำนวณจากค่าที่กรอกจริงทุกครั้ง (ER-01).</p>
+      </form>
 
-        {% if not spice_result and not spice_error %}
-        <div class="empty-state">ยังไม่มีผลจำลอง<br><small>กราฟและตัวเลขจะปรากฏหลังกด Run Simulation เท่านั้น</small></div>
-        {% endif %}
-
-        {% if spice_result and spice_result.mode == 'dc' %}
-          {% set v = spice_result['values'] %}
-          <h3>DC Operating Point <span class="source-tag spice">SPICE · .op</span></h3>
-          <div class="summary-grid">
-            <div><strong>{{ "%.3f"|format(v.vb_v) }} V</strong><span>V<sub>B</sub></span></div>
-            <div><strong>{{ "%.3f"|format(v.ve_v) }} V</strong><span>V<sub>E</sub></span></div>
-            <div><strong>{{ "%.3f"|format(v.vc_v) }} V</strong><span>V<sub>C</sub></span></div>
-            <div><strong>{{ "%.3f"|format(v.vce_v) }} V</strong><span>V<sub>CE</sub></span></div>
-            <div><strong>{{ "%.3f"|format(v.ic_ma) }} mA</strong><span>I<sub>C</sub> = i(VRC)</span></div>
-          </div>
-          <div class="scroll"><table>
-            <tr><th>Region (จาก SPICE)</th><td>{{ v.region }}</td></tr>
-            <tr><th>I<sub>E</sub> = V<sub>E</sub>/R<sub>E</sub></th><td>{{ "%.3f"|format(v.ie_ma) }} mA</td></tr>
-            <tr><th>BJT model</th><td>{{ spice_result.model_name }}</td></tr>
-          </table></div>
-
-          {% set a = spice_result.analytical %}
-          <h3>เทียบกับ Analytical Reference <span class="source-tag">LAB 3 · ไม่ใช่ SPICE</span></h3>
-          <div class="scroll"><table>
-            <thead><tr><th>ปริมาณ</th><th>ngspice .op</th><th>dc_bias.py (β=100, VBE=0.70 V)</th></tr></thead>
-            <tbody>
-              <tr><td>V<sub>B</sub></td><td>{{ "%.3f"|format(v.vb_v) }} V</td><td>{{ "%.3f"|format(a.vb_v) }} V</td></tr>
-              <tr><td>V<sub>E</sub></td><td>{{ "%.3f"|format(v.ve_v) }} V</td><td>{{ "%.3f"|format(a.ve_v) }} V</td></tr>
-              <tr><td>V<sub>CE</sub></td><td>{{ "%.3f"|format(v.vce_v) }} V</td><td>{{ "%.3f"|format(a.vce_v) }} V</td></tr>
-              <tr><td>I<sub>C</sub></td><td>{{ "%.3f"|format(v.ic_ma) }} mA</td><td>{{ "%.3f"|format(a.ic_ma) }} mA</td></tr>
-            </tbody>
-          </table></div>
-          <div class="notice">ตัวเลขไม่จำเป็นต้องเท่ากันทุกหลัก: SPICE ใช้โมเดล BJT ที่มี VAF/CJE/CJC/TF ส่วน <code>dc_bias.py</code> สมมติ β และ V<sub>BE</sub> คงที่</div>
-        {% endif %}
-
-        {% if spice_result and spice_result.mode == 'ac' %}
-          {% set v = spice_result['values'] %}
-          <h3>AC Frequency Response <span class="source-tag spice">SPICE · .ac</span></h3>
-          <div class="summary-grid">
-            <div><strong>{{ "%.2f"|format(v.midband_gain_db) }} dB</strong><span>Gain สูงสุด |Vout/Vin|</span></div>
-            <div><strong>{{ "%.1f"|format(v.phase_at_midband_deg) }}°</strong><span>Phase ที่ความถี่ gain สูงสุด</span></div>
-            <div><strong>{{ ("%.0f Hz"|format(v.f3db_low_hz)) if v.f3db_low_hz else "not found" }}</strong><span>f<sub>L</sub> (−3 dB)</span></div>
-            <div><strong>{{ ("%.0f Hz"|format(v.f3db_high_hz)) if v.f3db_high_hz else "not found" }}</strong><span>f<sub>H</sub> (−3 dB)</span></div>
-          </div>
-          <p class="hint">Vin อ้างอิงที่ node <code>src</code> (ก่อน Cin), Vout ที่ node <code>out</code> (หลัง Cout) · sweep {{ "%.0f"|format(v.f_start_hz) }}–{{ "%.0f"|format(v.f_stop_hz) }} Hz · {{ v.f3db_note }}</p>
-          <div class="plot">{{ spice_plots.magnitude|safe }}</div>
-          <div class="plot">{{ spice_plots.phase|safe }}</div>
-          <details class="provenance"><summary>ตัวอย่างจุดข้อมูลที่ parse จาก log ({{ spice_result['values'].points|length }} จุดทั้งหมด)</summary>
-            <div class="scroll"><table>
-              <thead><tr><th>Frequency (Hz)</th><th>Gain (dB)</th><th>Phase (°)</th></tr></thead>
-              <tbody>{% for p in spice_plots.sample %}
-                <tr><td>{{ "%.4g"|format(p.frequency_hz) }}</td><td>{{ "%.2f"|format(p.gain_db) }}</td><td>{{ "%.1f"|format(p.phase_deg) }}</td></tr>
-              {% endfor %}</tbody>
-            </table></div>
-          </details>
-        {% endif %}
-
-        {% if spice_result and spice_result.mode == 'transient' %}
-          {% set v = spice_result['values'] %}
-          <h3>Transient Response <span class="source-tag spice">SPICE · .tran</span></h3>
-          <div class="summary-grid">
-            <div><strong>{{ "%.2f"|format(v.vin_peak_v*1e3) }} mV</strong><span>Vin peak @ src</span></div>
-            <div><strong>{{ "%.2f"|format(v.vout_peak_v*1e3) }} mV</strong><span>Vout peak @ out</span></div>
-            <div><strong>{{ "%.2f"|format(v.gain_vout_vin) if v.gain_vout_vin else "n/a" }}</strong><span>|Vout/Vin| จาก waveform</span></div>
-            <div><strong>{{ v.phase_relation }}</strong><span>ความสัมพันธ์เฟส</span></div>
-            <div><strong>{{ "%.3f"|format(v.t_stop_s*1e3) }} ms</strong><span>เวลาสิ้นสุด r<sub>un</sub></span></div>
-          </div>
-          <p class="hint">Vin วัดที่ node <code>src</code>, Vout วัดที่ node <code>out</code> · ค่า peak/correlation คำนวณจาก 40% หลังของข้อมูลเพื่อหลบช่วง startup</p>
-          <div class="plot">{{ spice_plots.waveform|safe }}</div>
-          <details class="provenance"><summary>ตัวอย่างจุดข้อมูลที่ parse จาก log ({{ spice_result['values'].points|length }} จุดทั้งหมด)</summary>
-            <div class="scroll"><table>
-              <thead><tr><th>Time (ms)</th><th>Vin (mV)</th><th>Vout (mV)</th></tr></thead>
-              <tbody>{% for p in spice_plots.sample %}
-                <tr><td>{{ "%.4f"|format(p.time_s*1e3) }}</td><td>{{ "%.2f"|format(p.vin_v*1e3) }}</td><td>{{ "%.2f"|format(p.vout_v*1e3) }}</td></tr>
-              {% endfor %}</tbody>
-            </table></div>
-          </details>
-        {% endif %}
-
-        {% if spice_result %}
-        <details class="provenance">
-          <summary>หลักฐานการรัน · netlist และ ngspice log</summary>
-          <p><strong>คำสั่ง:</strong> <code>ngspice -b -o ce.log ce.cir</code> · working directory แยกต่อรัน · timeout 45 s</p>
-          <p><strong>Engine:</strong> {{ spice_result.engine }} · <code>{{ spice_result.engine_path }}</code></p>
-          <p><strong>Model:</strong> {{ spice_result.model_name }} · <strong>Circuit:</strong> {{ spice_result.circuit }}</p>
-          <p><strong>Netlist ที่ใช้รันจริง:</strong></p>
-          <pre>{{ spice_result.netlist }}</pre>
-          <p><strong>Log ที่อ่านผล ({{ spice_result.log_excerpt|length }} อักขระแรก):</strong></p>
-          <pre>{{ spice_result.log_excerpt }}</pre>
-        </details>
-        {% else %}
-        <div class="notice info"><strong>Engine status:</strong> {{ engine.path or engine.error }}</div>
-        {% endif %}
+      <div class="refbox">
+        <h3>ชุดค่าตัวอย่างอ้างอิง (จากใบงาน)</h3>
+        <ul>
+          <li>EE02 JFET Self: VDD=15,RD=2,RS=1,IDSS=8,VP=-4</li>
+          <li>EE03 JFET Divider: VDD=15,RD=1,RS=1,IDSS=8,VP=-4,R1=400,R2=100</li>
+          <li>EE04 d-MOS Fixed: VDD=15,RD=0.5,RS=0,IDSS=8,VP=-4,VG=+1</li>
+          <li>EE06 d-MOS Divider: VDD=15,RD=0.5,RS=0.2,IDSS=8,VP=-4,R1=400,R2=100</li>
+          <li>EE07 e-MOS Fixed: VDD=15,RD=2,RS=0,VT=2,K=1,VG=+4</li>
+          <li>EE08 e-MOS Divider: VDD=15,RD=2,RS=0.5,VT=2,K=0.5,R1=200,R2=100</li>
+          <li>EE09 e-MOS Feedback: VDD=12,RD=2,RS=0,VT=2,K=1 (Gate-Drain feedback)</li>
+        </ul>
       </div>
-    </div>
-  </section>
-</main>
+    </section>
 
-<footer>ENG29 2121 · Lab 04 Handout implementation · ผล SPICE มาจาก ngspice จริง · ผล Analytical มาจาก dc_bias.py ของ Lab 3</footer>
+    <section class="panel results">
+      <h2>2) ผลลัพธ์ Q-point และการตรวจโมเดล</h2>
+      <div class="result-top">
+        <div class="schematic-card">
+          <h3>วงจรไบอัส (สคีมาติกย่อ)</h3>
+          <div class="svg-wrap small-svg">{% if circuit_svg %}{{ circuit_svg | safe }}{% else %}<p class="muted">ไม่มี schematic</p>{% endif %}</div>
+          <p class="small">สคีมาติกแสดงโครงสร้างวงจรและค่าพารามิเตอร์ของกรณีที่เลือก (ใช้ประกอบการตีความ ไม่ใช่แบบจำลอง SPICE เต็มรูปแบบ).</p>
+        </div>
+        <div class="result-main">
+      {% if error %}
+        <div class="alert error"><b>พบปัญหา:</b> {{ error }}</div>
+      {% endif %}
+
+      {% if r and r.get('ok') %}
+        <div class="status {{ 'good' if r.get('model_valid') else 'warn' }}">
+          <b>Operating Status:</b> {{ r.get('status') }}
+        </div>
+
+        <div class="cards">
+          <div class="card"><div class="k">IDQ</div><div class="v">{{ '%.6g'|format(r.idq_ma) }} <span>mA</span></div></div>
+          <div class="card"><div class="k">VGSQ</div><div class="v">{{ '%.6g'|format(r.vgsq_v) }} <span>V</span></div></div>
+          <div class="card"><div class="k">VDSQ</div><div class="v">{{ '%.6g'|format(r.vdsq_v) }} <span>V</span></div></div>
+          <div class="card"><div class="k">VG</div><div class="v">{{ '%.6g'|format(r.vg_v) }} <span>V</span></div></div>
+          <div class="card"><div class="k">VS</div><div class="v">{{ '%.6g'|format(r.vs_v) }} <span>V</span></div></div>
+          <div class="card"><div class="k">VD</div><div class="v">{{ '%.6g'|format(r.vd_v) }} <span>V</span></div></div>
+        </div>
+
+        <div class="detail-grid">
+          <div class="detail">
+            <h3>สรุปการคำนวณ</h3>
+            <table class="kv">
+              <tr><th>Case</th><td>{{ r.case }} — {{ r.case_label }}</td></tr>
+              <tr><th>Device</th><td>{{ r.device_name }}</td></tr>
+              <tr><th>Bias method</th><td>{{ r.bias_name }}</td></tr>
+              <tr><th>Input (ชุดปัจจุบัน)</th><td>
+                VDD={{raw.vdd}}V, RD={{raw.rd}}kΩ, RS={{raw.rs}}kΩ{% if meta.bias=='divider' %}, R1={{raw.r1}}kΩ, R2={{raw.r2}}kΩ{% endif %}{% if meta.bias=='fixed' %}, VG={{raw.vg}}V{% endif %}{% if meta.device in ['jfet','dmos'] %}, IDSS={{raw.idss}}mA, VP={{raw.vp}}V{% else %}, VT={{raw.vt}}V, K={{raw.k}}mA/V²{% endif %}
+              </td></tr>
+              <tr><th>VDS (sat min)</th><td>{% if r.get('vds_saturation_min') is not none %}{{ '%.6g'|format(r.vds_saturation_min) }} V (เงื่อนไขตรวจ region){% else %}-{% endif %}</td></tr>
+            </table>
+          </div>
+          <div class="detail">
+            <h3>สมการที่ใช้ (ตามกรณีที่เลือก)</h3>
+            <ul class="eq">
+              {% for e in r.get('equations',[]) %}<li>{{ e }}</li>{% endfor %}
+            </ul>
+            <p class="small"><b>Gate relation:</b> {{ r.get('vg_note','') }}</p>
+            {% if r.get('notes') %}
+              <div class="note"><b>หมายเหตุ:</b><ul>{% for n in r.notes %}<li>{{n}}</li>{% endfor %}</ul></div>
+            {% endif %}
+            {% if r.get('warnings') %}
+              <div class="alert warn small"><b>Warning:</b><ul>{% for w in r.warnings %}<li>{{w}}</li>{% endfor %}</ul></div>
+            {% endif %}
+          </div>
+        </div>
+      {% elif r and not r.get('ok') %}
+        <div class="alert error">
+          <b>คำนวณไม่สำเร็จ:</b> {{ r.get('error') }}
+          <p class="small">สถานะ: {{ r.get('status','') }}</p>
+        </div>
+      {% endif %}
+        </div>
+      </div>
+    </section>
+
+    <section class="panel graphs">
+      <h2>3) กราฟทางวิศวกรรม (คำนวณจากผลจริง)</h2>
+      <div class="graph-grid">
+        <div class="graph-card">
+          <h3>A. Transfer Characteristic + Bias Line</h3>
+          <p class="small">แกน VGS (V) vs ID (mA) — จุดตัดคือ Q-point (VGSQ, IDQ)</p>
+          <div class="svg-wrap">{% if transfer_svg %}{{ transfer_svg | safe }}{% else %}<p class="muted">ไม่มีกราฟ</p>{% endif %}</div>
+        </div>
+        <div class="graph-card">
+          <h3>B. DC Drain Load Line + Q-point</h3>
+          <p class="small">แกน VDS (V) vs ID (mA) — จุด Q ต้องอยู่บน load line: VDS = VDD - ID(RD+RS)</p>
+          <div class="svg-wrap">{% if loadline_svg %}{{ loadline_svg | safe }}{% else %}<p class="muted">ไม่มีกราฟ</p>{% endif %}</div>
+        </div>
+      </div>
+      <p class="hint">กราฟอัปเดตตามพารามิเตอร์ที่กรอก (ER-04). จุด Q มาจากผลคำนวณเดียวกับตารางด้านบน.</p>
+    </section>
+
+    <section class="panel explain">
+      <h2>4) คำอธิบายสำหรับการสาธิต</h2>
+      <div class="two">
+        <div>
+          <h3>สิ่งที่ระบบนี้แสดง</h3>
+          <ul>
+            <li>เลือกอุปกรณ์ได้ 3 ชนิด (JFET, d-MOSFET, e-MOSFET) และวงจร EE01–EE09</li>
+            <li>คำนวณ IDQ, VGSQ, VDSQ และแรงดันโหนด VG, VS, VD จาก input ปัจจุบัน</li>
+            <li>แสดงจุดตัด Transfer curve กับ Bias line เพื่อหา Q-point</li>
+            <li>แสดง DC Load line บนแกน VDS-ID พร้อมจุด Q</li>
+            <li>ตรวจเงื่อนไข Cutoff / Operating region และแจ้งเตือนเมื่อโมเดลไม่ครอบคลุม</li>
+          </ul>
+        </div>
+        <div>
+          <h3>แนวตอบคำถามสรุป</h3>
+          <ol>
+            <li>จุดตัด Transfer กับ Bias line ให้ค่า (VGSQ, IDQ) ที่สอดคล้องทั้งคุณสมบัติอุปกรณ์และวงจรไบอัส</li>
+            <li>e-MOSFET ต้องมี VGS &gt; VT จึงนำกระแส และใช้ square-law ต่างจาก Shockley ของ JFET/d-MOSFET</li>
+            <li>RS มากขึ้นทำให้ความชัน/ตำแหน่ง bias line เปลี่ยน ทำให้ Q เลื่อน (มักลด IDQ และทำให้ bias เสถียรขึ้น)</li>
+            <li>Self-bias ใช้ VS=ID*RS ทำให้ VGS เป็นลบอัตโนมัติ; Drain-feedback ใช้ VD ป้อนกลับมากำหนด VGS</li>
+            <li>แม้สมการให้คำตอบ แต่ถ้าอยู่นอก region (เช่น VDS ไม่พอ) หรือเป็น cutoff/รากไม่สมเหตุสมผล ก็ไม่ใช่ Q ที่ใช้งานได้จริง</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Lab 06 FET Bias & Q-Point Analyzer — คำนวณแบบ DC ideal model (IG≈0) สำหรับการเรียนรู้เชิงวิศวกรรม</p>
+  </footer>
+
+  <script>
+    function onCaseChange(sel){
+      window.location.href = window.location.pathname + '?case=' + encodeURIComponent(sel.value);
+    }
+  </script>
 </body>
 </html>

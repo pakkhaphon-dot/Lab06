@@ -1,274 +1,174 @@
-"""Lab 04 — BJT amplifier simulator (Flask + Jinja).
-
-The Lab 3 analytical routes are preserved unchanged. Lab 4 adds one external
-ngspice path for the reference CE voltage-divider circuit only.
-"""
-
+﻿"""Lab 06 - FET Bias & Q-Point Analyzer (Flask)."""
+from __future__ import annotations
 import math
-from urllib.parse import urlencode
-
 from flask import Flask, render_template, request
 
-import dc_bias
-import plots
-from spice_engine import CircuitParams, SimulationError, engine_status, run_simulation
+import fet_bias
+import fet_plots
 
 app = Flask(__name__)
 
-# Field order matters: it must match each calculator's argument order.
-MODE_FIELDS = {
-    "divider": ("r1", "r2", "re"),
-    "fixed": ("rb",),
-    "emitter": ("rb", "re"),
+# Reference defaults per case (from assignment + reasonable picks for EE01/EE05)
+CASE_DEFAULTS = {
+    "EE01": {"vdd":15,"rd":2,"rs":0,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":-2,"r1":100,"r2":100},
+    "EE02": {"vdd":15,"rd":2,"rs":1,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":0,"r1":100,"r2":100},
+    "EE03": {"vdd":15,"rd":1,"rs":1,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":0,"r1":400,"r2":100},
+    "EE04": {"vdd":15,"rd":0.5,"rs":0,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":1,"r1":100,"r2":100},
+    "EE05": {"vdd":15,"rd":2,"rs":1,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":0,"r1":100,"r2":100},
+    "EE06": {"vdd":15,"rd":0.5,"rs":0.2,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":0,"r1":400,"r2":100},
+    "EE07": {"vdd":15,"rd":2,"rs":0,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":4,"r1":100,"r2":100},
+    "EE08": {"vdd":15,"rd":2,"rs":0.5,"rg":1000,"idss":8,"vp":-4,"vt":2,"k":0.5,"vg":0,"r1":200,"r2":100},
+    "EE09": {"vdd":12,"rd":2,"rs":0,"rg":10000,"idss":8,"vp":-4,"vt":2,"k":1,"vg":0,"r1":100,"r2":100},
 }
 
-CALCULATORS = {
-    "divider": dc_bias.voltage_divider_bias,
-    "fixed": dc_bias.fixed_bias,
-    "emitter": dc_bias.emitter_bias,
+FIELD_LABELS = {
+    "vdd": ("VDD (V)", "แหล่งจ่าย Drain"),
+    "vg": ("VG / VGG (V)", "แรงดัน Gate bias (Fixed bias)"),
+    "rd": ("RD (kΩ)", "ตัวต้านทาน Drain"),
+    "rs": ("RS (kΩ)", "ตัวต้านทาน Source"),
+    "rg": ("RG (MΩ)", "ตัวต้านทาน Gate (เพื่อ DC, IG≈0)"),
+    "r1": ("R1 (kΩ)", "ตัวแบ่งแรงดันด้านบน"),
+    "r2": ("R2 (kΩ)", "ตัวแบ่งแรงดันด้านล่าง"),
+    "idss": ("IDSS (mA)", "กระแส Drain เมื่อ VGS=0"),
+    "vp": ("VP = VGS(off) (V)", "แรงดัน pinch-off (ค่าลบ)"),
+    "vt": ("VT / VGS(th) (V)", "Threshold voltage"),
+    "k": ("K (mA/V²)", "ค่าคงที่อุปกรณ์"),
 }
 
-# Convert the units shown on the form into ohms (beta stays dimensionless).
-SCALE_TO_OHMS = {
-    "vcc": 1.0,
-    "rc": 1_000.0,       # kΩ -> Ω
-    "beta": 1.0,
-    "vbe": 1.0,
-    "rb": 1_000_000.0,   # MΩ -> Ω
-    "re": 1_000.0,       # kΩ -> Ω
-    "r1": 1_000.0,       # kΩ -> Ω
-    "r2": 1_000.0,       # kΩ -> Ω
-}
-
-DEFAULTS = {
-    "vcc": "12",
-    "rc": "2.2",
-    "beta": "100",
-    "vbe": "0.70",
-    "r1": "100",
-    "r2": "22",
-    "re": "1",
-    "rb": "1",
-}
-
-# Separate names keep the Lab 3 form and the SPICE form independent.
-SPICE_DEFAULTS = {
-    "s_vcc": "12",       # V
-    "s_r1": "100",       # kΩ
-    "s_r2": "22",        # kΩ
-    "s_rc": "2.2",       # kΩ
-    "s_re": "1",         # kΩ
-    "s_rl": "10",        # kΩ
-    "s_amplitude": "10", # mV peak
-    "s_frequency": "1",  # kHz
-    "analysis": "dc",
-}
-
-SPICE_SCALE = {
-    "s_vcc": 1.0,
-    "s_r1": 1_000.0,
-    "s_r2": 1_000.0,
-    "s_rc": 1_000.0,
-    "s_re": 1_000.0,
-    "s_rl": 1_000.0,
-    "s_amplitude": 0.001,   # mV -> V
-    "s_frequency": 1_000.0, # kHz -> Hz
-}
-
-SPICE_LIMITS = {
-    "s_vcc": (1.0, 60.0),
-    "s_r1": (0.001, 10_000.0),
-    "s_r2": (0.001, 10_000.0),
-    "s_rc": (0.001, 10_000.0),
-    "s_re": (0.001, 10_000.0),
-    "s_rl": (0.001, 10_000.0),
-    "s_amplitude": (0.001, 1_000.0),
-    "s_frequency": (0.01, 1_000.0),
-}
-
-ANALYSIS_MODES = ("dc", "ac", "transient")
+def fields_for_case(case):
+    meta = fet_bias.CASES[case]
+    device = meta["device"]
+    bias = meta["bias"]
+    fields = ["vdd"]
+    if bias == "fixed":
+        fields.append("vg")
+    if bias == "divider":
+        fields += ["r1","r2"]
+    fields += ["rd","rs"]
+    # RG shown as info/optional for most (dc ideal), include for completeness
+    fields.append("rg")
+    if device in ("jfet","dmos"):
+        fields += ["idss","vp"]
+    else:
+        fields += ["vt","k"]
+    return fields
 
 
-def _parse_positive(form, name):
-    """Read one required field; reject missing, non-numeric, non-finite, <= 0."""
-    raw = form.get(name, "").strip()
-    if not raw:
-        raise ValueError(f"กรอก {name} ด้วย")
-    try:
-        value = float(raw)
-    except ValueError:
-        raise ValueError(f"{name} ต้องเป็นตัวเลข") from None
-    if not math.isfinite(value) or value <= 0:
-        raise ValueError(f"{name} ต้องเป็นจำนวนจำกัดที่มากกว่า 0")
-    return value
+def parse_inputs(form, case):
+    raw = {}
+    defaults = CASE_DEFAULTS[case]
+    for key in ["vdd","vg","rd","rs","rg","r1","r2","idss","vp","vt","k"]:
+        val = form.get(key, "")
+        if val is None or str(val).strip() == "":
+            # use default only if field relevant? keep raw for display
+            raw[key] = str(defaults.get(key, ""))
+        else:
+            raw[key] = str(val).strip()
+    # numeric
+    nums = {}
+    for key, val in raw.items():
+        try:
+            nums[key] = float(val)
+        except Exception:
+            nums[key] = None
+    return raw, nums
 
 
-def _parse_spice_value(form, name):
-    """Validate the displayed value, then convert it once to SI units."""
-    value = _parse_positive(form, name) * SPICE_SCALE[name]
-    low, high = SPICE_LIMITS[name]
-    if not (low <= value / SPICE_SCALE[name] <= high):
-        raise ValueError(
-            f"{name} ต้องอยู่ระหว่าง {low:g}–{high:g} ตามหน่วยที่แสดงบนฟอร์ม"
-        )
-    return value
-
-
-def _sample(items, count=8):
-    """Evenly spaced representative rows for the 'parsed points' table."""
-    if len(items) <= count:
-        return list(items)
-    step = (len(items) - 1) / (count - 1)
-    return [items[round(i * step)] for i in range(count)]
-
-
-def _spice_context(values=None, result=None, error=None):
-    """Context shared by GET / and POST /simulate."""
-    engine = engine_status()
-    context = {
-        "engine": engine,
-        "spice_values": {**SPICE_DEFAULTS, **(values or {})},
-        "spice_result": result,
-        "spice_error": error,
-        "spice_plots": None,
-        "model_source": None,
-    }
-    if result is not None:
-        from spice_engine import BJT_MODEL
-
-        context["model_source"] = BJT_MODEL
-        if result["mode"] == "ac":
-            points = result["values"]["points"]
-            magnitude, phase = plots.bode_svg(points)
-            context["spice_plots"] = {
-                "magnitude": magnitude,
-                "phase": phase,
-                "sample": _sample(points),
-            }
-        elif result["mode"] == "transient":
-            points = result["values"]["points"]
-            context["spice_plots"] = {
-                "waveform": plots.waveform_svg(points),
-                "sample": _sample(points[int(len(points) * 0.6) :] or points),
-            }
-    return context
-
-
-def _mode_urls(values):
-    return {key: "/?" + urlencode({"mode": key, **values}) for key in MODE_FIELDS}
-
-
-@app.route("/", methods=["GET", "POST"])
+@app.route("/", methods=["GET","POST"])
 def index():
-    # Both GET (mode links) and POST (calculate) supply the displayed values.
-    source = request.form if request.method == "POST" else request.args
-    mode = source.get("mode", "divider")
-    if request.method == "GET" and mode not in MODE_FIELDS:
-        mode = "divider"
-
-    # Raw strings for the form and circuit diagram; missing fields use defaults.
-    values = {name: source.get(name, default) for name, default in DEFAULTS.items()}
-
-    error = None
+    case = request.values.get("case", "EE02")
+    if case not in fet_bias.CASES:
+        case = "EE02"
+    meta = fet_bias.CASES[case]
+    defaults = CASE_DEFAULTS[case]
+    raw = {k: str(v) for k,v in defaults.items()}
     result = None
+    error = None
+    transfer_svg = None
+    loadline_svg = None
 
     if request.method == "POST":
-        if mode not in MODE_FIELDS:
-            error = f"ไม่รู้จักโหมด {mode!r} กรุณาเลือกวงจรใหม่"
+        action = request.form.get("action","analyze")
+        if action == "load_defaults":
+            # keep defaults
+            pass
         else:
+            raw, nums = parse_inputs(request.form, case)
+            # build params for analysis
+            params = {}
+            for k in ["vdd","vg","rd","rs","rg","r1","r2","idss","vp","vt","k"]:
+                if nums.get(k) is not None:
+                    params[k] = nums[k]
+            # RG is in MOhm in UI, but DC ideal gate current -> doesn't enter equations; keep as display only
+            # but keep rs/rd/r1/r2 in kOhm (consistent)
+            result = fet_bias.analyze(case, params)
+            if not result.get("ok"):
+                error = result.get("error")
+            # build plots
+            plot_params = dict(params)
+            plot_params["bias_type"] = meta["bias"]
             try:
-                names = ("vcc", "rc", "beta", "vbe", *MODE_FIELDS[mode])
-                parsed = {
-                    name: _parse_positive(source, name) * SCALE_TO_OHMS[name]
-                    for name in names
-                }
-                result = CALCULATORS[mode](
-                    parsed["vcc"],
-                    parsed["rc"],
-                    parsed["beta"],
-                    parsed["vbe"],
-                    *(parsed[name] for name in MODE_FIELDS[mode]),
-                )
-            except ValueError as exc:
-                error = str(exc)
-            except ZeroDivisionError:
-                error = "ตัวหารเป็นศูนย์ กรุณาตรวจค่าที่กรอก"
+                transfer_svg = fet_plots.plot_transfer_bias(meta["device"], plot_params, result)
+                loadline_svg = fet_plots.plot_load_line(plot_params, result)
+            except Exception as e:
+                # don't crash UI
+                error = (error + " | " if error else "") + f"Plot error: {e}"
+    else:
+        # GET: show defaults and auto-calc
+        params = dict(defaults)
+        result = fet_bias.analyze(case, params)
+        plot_params = dict(params)
+        plot_params["bias_type"] = meta["bias"]
+        transfer_svg = fet_plots.plot_transfer_bias(meta["device"], plot_params, result)
+        loadline_svg = fet_plots.plot_load_line(plot_params, result)
 
-        # Lab 02 extras (IB, IE, VTH, RTH, region) are appended to the mode
-        # links so the URL itself carries the values from last week's app.
-        if result is not None and mode == "divider":
-            values.update({
-                "ib": f"{result['ib_ma']:.6f}",
-                "ie": f"{result['ie_ma']:.6f}",
-                "vth": f"{result['vth_v']:.6f}",
-                "rth": f"{result['rth_kohm']:.6f}",
-                "region": result["region"],
-            })
+    # also handle POST load defaults (recalc with defaults)
+    if request.method == "POST" and request.form.get("action") == "load_defaults":
+        raw = {k: str(v) for k,v in defaults.items()}
+        params = dict(defaults)
+        result = fet_bias.analyze(case, params)
+        plot_params = dict(params)
+        plot_params["bias_type"] = meta["bias"]
+        transfer_svg = fet_plots.plot_transfer_bias(meta["device"], plot_params, result)
+        loadline_svg = fet_plots.plot_load_line(plot_params, result)
+        error = None
 
-    return render_template(
-        "index.html",
-        mode=mode,
-        modes=MODE_FIELDS,
-        error=error,
-        result=result,
-        values=values,
-        mode_urls=_mode_urls(values),
-        defaults=DEFAULTS,
-        **_spice_context(source),
-    )
+    # on POST analyze, ensure raw includes submitted values for display
+    if request.method == "POST" and request.form.get("action") != "load_defaults":
+        for k in defaults.keys():
+            if request.form.get(k) is not None and str(request.form.get(k)).strip() != "":
+                raw[k] = str(request.form.get(k)).strip()
 
+    fields = fields_for_case(case)
+    field_meta = {k: FIELD_LABELS[k] for k in fields}
 
-@app.route("/simulate", methods=["POST"])
-def simulate():
-    """Run one real ngspice analysis for the CE voltage-divider reference."""
-    source = request.form
-    analysis = source.get("analysis", "dc")
-    spice_values = {name: source.get(name, default) for name, default in SPICE_DEFAULTS.items()}
-    values = {name: source.get(name, default) for name, default in DEFAULTS.items()}
-    mode = source.get("mode", "divider")
-    if mode not in MODE_FIELDS:
-        mode = "divider"
-
-    spice_result = None
-    error = None
+    circuit_svg = None
     try:
-        if analysis not in ANALYSIS_MODES:
-            raise ValueError(f"ไม่รู้จักโหมดวิเคราะห์ {analysis!r}")
-        field_to_argument = {
-            "s_vcc": "vcc",
-            "s_r1": "r1",
-            "s_r2": "r2",
-            "s_rc": "rc",
-            "s_re": "re",
-            "s_rl": "rl",
-            "s_amplitude": "amplitude",
-            "s_frequency": "frequency",
-        }
-        params = CircuitParams(
-            **{
-                field_to_argument[field]: _parse_spice_value(source, field)
-                for field in SPICE_SCALE
-            }
-        )
-        spice_result = run_simulation(params, analysis)
-        if analysis == "dc":
-            # Independent Lab 3 approximation, clearly labelled in the UI.
-            spice_result["analytical"] = dc_bias.voltage_divider_bias(
-                params.vcc, params.rc, 100.0, 0.70, params.r1, params.r2, params.re
-            )
-    except (ValueError, SimulationError) as exc:
-        error = str(exc)
+        plot_params = dict(raw)
+        # ensure numeric strings are usable
+        for k in ["vdd","vg","rd","rs","rg","r1","r2","idss","vp","vt","k"]:
+            try:
+                plot_params[k] = float(raw.get(k, defaults.get(k, 0)))
+            except Exception:
+                plot_params[k] = defaults.get(k, 0)
+        circuit_svg = fet_plots.circuit_svg(meta["device"], meta["bias"], plot_params, result)
+    except Exception:
+        circuit_svg = None
 
     return render_template(
         "index.html",
-        mode=mode,
-        modes=MODE_FIELDS,
-        error=None,
-        result=None,
-        values=values,
-        mode_urls=_mode_urls(values),
-        defaults=DEFAULTS,
-        **_spice_context(spice_values, spice_result, error),
+        cases=fet_bias.CASES,
+        case=case,
+        meta=meta,
+        fields=fields,
+        field_meta=field_meta,
+        raw=raw,
+        result=result,
+        error=error,
+        transfer_svg=transfer_svg,
+        loadline_svg=loadline_svg,
+        circuit_svg=circuit_svg,
+        defaults=defaults,
     )
 
 
